@@ -1,0 +1,32 @@
+# Shadow Play: plan for version 0.1
+
+A pass-the-phone game for 1 to 8 people who know a little English. A short movie line plays,
+each player says it the same way (shadowing), the phone gives points, and a scoreboard ends the game.
+
+## Decisions and why
+
+- **Clips stream from YouTube, so the game needs internet.** The owner chose this (24 Dec 2026) to get an
+  almost unlimited choice of real movie scenes. It replaces our offline-first default. Nothing is downloaded or kept.
+- **YouTube's own embedded player** (IFrame Player API in a WebView). We do not copy video out of YouTube.
+- **No server and no shared sheet.** The owner does not want clips or anything else kept outside the phone
+  (24 Dec 2026). Clips are a CSV in the app (`app/src/main/assets/clips.csv`); players' own clips and all
+  scores stay on the phone. No sign-in, no tracking yet.
+- **Android only for now**, plain Kotlin and Compose in one module. The rules (`Game.kt`, `Scoring.kt`,
+  `Clips.kt`) have no Android in them, so they can move to a shared module later.
+- **The scenes are official clips of well-known films on YouTube** (Movieclips, Disney, Marvel and similar
+  channels), 293 scenes from 29 films and 10 series, 7 to 16 seconds each, 2 to 5 sentences. The owner asked for known films and longer lines
+  (25 Dec 2026). The app holds only the video id and the start and end time. The films' words are not copied
+  into the app; YouTube's own subtitles show them on the video.
+
+## Scoring
+
+- Movie scenes (no words in the app): the player practises along with the clip, then the clip plays with
+  no sound and the player is the voice. The other players give 1 to 5.
+- A player's own clip with the words typed in: the phone's speech recogniser listens, and the score is the
+  share of the words said in order. It checks words, not accent or pronunciation.
+
+## Not done yet
+
+- Speech scoring has not been tried on a real phone (the emulator's recogniser fails).
+- Hearing your own recording next to the original.
+- The Ella look and fonts, anonymous events, device tests, Play listing.
