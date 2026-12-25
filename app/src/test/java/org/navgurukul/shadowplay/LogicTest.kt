@@ -103,6 +103,14 @@ class GameTest {
         assertEquals(listOf("Asha" to 130, "Player 2" to 120), g.scoreboard())
     }
 
+    @Test fun choosingTitlesNarrowsTheScenes() {
+        val clips = listOf(clip(1).copy(film = "Shrek"), clip(2).copy(film = "Sherlock"), clip(3).copy(film = "shrek 2"), clip(4).copy(film = "Shrek"))
+        assertEquals(listOf("Sherlock" to 1, "Shrek" to 2, "shrek 2" to 1), Titles.counts(clips))
+        assertEquals(listOf("1", "4"), Titles.pick(clips, setOf("Shrek")).map { it.id })
+        assertEquals(clips, Titles.pick(clips, emptySet()))
+        assertEquals("a title that was removed plays everything", clips, Titles.pick(clips, setOf("Gone")))
+    }
+
     @Test fun pickedClipsPlayInFilmOrder() {
         val g = Game.start(listOf("A", "B"), listOf(clip(5), clip(2), clip(9)), 2) { it }
         assertEquals(listOf("2", "5"), g.clips.map { it.id })

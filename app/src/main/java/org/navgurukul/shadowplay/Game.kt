@@ -1,5 +1,16 @@
 package org.navgurukul.shadowplay
 
+/** Choosing which films and series a game draws its scenes from. */
+object Titles {
+    /** Every film and series with how many scenes it has, in A to Z order. */
+    fun counts(clips: List<Clip>): List<Pair<String, Int>> =
+        clips.groupingBy { it.film }.eachCount().toList().sortedBy { it.first.lowercase() }
+
+    /** The scenes from the chosen titles. Nothing chosen, or a choice that no longer exists, means all of them. */
+    fun pick(clips: List<Clip>, chosen: Set<String>): List<Clip> =
+        clips.filter { it.film in chosen }.ifEmpty { clips }
+}
+
 /** What one player got on one clip. */
 data class Turn(val player: Int, val clip: Int, val percent: Int)
 

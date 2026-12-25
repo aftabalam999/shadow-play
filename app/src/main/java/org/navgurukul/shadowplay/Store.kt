@@ -13,6 +13,11 @@ class ClipStore(private val context: Context) {
     /** The clips that ship inside the app. */
     fun main(): List<Clip> = bundled
 
+    /** The films and series the players last chose; empty means all. */
+    fun chosenTitles(): Set<String> = prefs.getStringSet("titles", emptySet())!!.toSet()
+
+    fun chooseTitles(titles: Set<String>) = prefs.edit().putStringSet("titles", titles).apply()
+
     fun mine(): List<Clip> = ClipCsv.parse(prefs.getString("csv", "") ?: "", hasHeader = false)
 
     fun add(videoId: String, startMs: Long, endMs: Long, text: String, film: String) {

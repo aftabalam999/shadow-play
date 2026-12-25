@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Home, Play, Scores, MyClips }
+private enum class Screen { Home, Play, Scores, MyClips, Titles }
 
 /** Where the app's own update stands. */
 private sealed interface Update {
@@ -93,6 +93,11 @@ private fun App() {
     var game by remember { mutableStateOf<Game?>(null) }
     var myClips by remember { mutableStateOf(store.mine()) }
     val mainClips = remember { store.main() }
+    var chosen by remember { mutableStateOf(store.chosenTitles()) }
+    val titleCounts = remember { Titles.counts(mainClips) }
+    // What the game draws from: the chosen films and series, or all of them when none is chosen.
+    val pool = Titles.pick(mainClips, chosen)
+    val chosenCount = if (pool.size == mainClips.size) 0 else pool.map { it.film }.toSet().size
     val names = remember { mutableStateListOf("", "") }
 
     // Look for a newer build each time the app opens; offer it on the home screen, never mid-game.
@@ -116,10 +121,12 @@ private fun App() {
         when (screen) {
             Screen.Home -> HomeScreen(
                 names = names,
-                bundledCount = mainClips.size,
+                bundledCount = pool.size,
+                titlesLabel = if (chosenCount == 0) "All ${titleCounts.size} films and series" else if (chosenCount == 1) pool.first().film else "$chosenCount films and series",
+                onTitles = { screen = Screen.Titles },
                 myCount = myClips.size,
                 onStart = { count, onlyMine ->
-                    val pool = if (onlyMine) myClips else mainClips + myClips
+                    val pool = if (onlyMine) myClips else pool + myClips
                     game = Game.start(names.toList(), pool, count)
                     screen = Screen.Play
                 },
@@ -147,9 +154,18 @@ private fun App() {
             Screen.Scores -> game?.let { g ->
                 BackHandler { screen = Screen.Home }
                 ScoresScreen(g, onAgain = {
-                    game = Game.start(g.players, mainClips + myClips, g.clips.size)
+                    game = Game.start(g.players, pool + myClips, g.clips.size)
                     screen = Screen.Play
                 }, onHome = { screen = Screen.Home })
+            }
+            Screen.Titles -> {
+                BackHandler { screen = Screen.Home }
+                TitlesScreen(
+                    titles = titleCounts,
+                    chosen = if (chosenCount == 0) emptySet() else chosen,
+                    onChange = { chosen = it; store.chooseTitles(it) },
+                    onBack = { screen = Screen.Home },
+                )
             }
             Screen.MyClips -> {
                 BackHandler { screen = Screen.Home }
@@ -170,6 +186,8 @@ private fun App() {
 private fun HomeScreen(
     names: MutableList<String>,
     bundledCount: Int,
+    titlesLabel: String,
+    onTitles: () -> Unit,
     myCount: Int,
     onStart: (count: Int, onlyMine: Boolean) -> Unit,
     onMyClips: () -> Unit,
@@ -219,6 +237,20 @@ private fun HomeScreen(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
+        }
+        Spacer(Modifier.height(20.dp))
+
+        Label("Which films and series?")
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp))
+                .clickable(onClick = onTitles).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(titlesLabel, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("$bundledCount scenes", color = Soft, fontSize = 14.sp)
+            }
+            Text("Choose", color = Orange, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(20.dp))
 
@@ -468,6 +500,60 @@ private fun ScoresScreen(game: Game, onAgain: () -> Unit, onHome: () -> Unit) {
         MainButton("Play again with new clips") { onAgain() }
         Spacer(Modifier.height(12.dp))
         SecondButton("Change players") { onHome() }
+    }
+}
+
+// ---------- Films and series ----------
+
+@Composable
+private fun TitlesScreen(
+    titles: List<Pair<String, Int>>,
+    chosen: Set<String>,
+    onChange: (Set<String>) -> Unit,
+    onBack: () -> Unit,
+) {
+    val scenes = if (chosen.isEmpty()) titles.sumOf { it.second } else titles.filter { it.first in chosen }.sumOf { it.second }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Text("Films and series", color = Ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text("Tap the ones the players have watched. Choose none to play them all.", color = Soft, fontSize = 16.sp)
+            Spacer(Modifier.height(12.dp))
+            titles.forEach { (name, count) ->
+                val on = name in chosen
+                key(name) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Card)
+                            .border(1.5.dp, if (on) Orange else Line, RoundedCornerShape(16.dp))
+                            .clickable { onChange(if (on) chosen - name else chosen + name) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(if (count == 1) "1 scene" else "$count scenes", color = Soft, fontSize = 13.sp)
+                        }
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(if (on) Orange else Cream).border(1.5.dp, if (on) Orange else Line, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Text("✓", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        Column(Modifier.padding(20.dp)) {
+            MainButton(
+                when (chosen.size) {
+                    0 -> "Play all $scenes scenes"
+                    1 -> "Play ${chosen.first()}: $scenes scenes"
+                    else -> "Play ${chosen.size} chosen: $scenes scenes"
+                },
+            ) { onBack() }
+            if (chosen.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                SecondButton("Clear my choice") { onChange(emptySet()) }
+            }
+        }
     }
 }
 
