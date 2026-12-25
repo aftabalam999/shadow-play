@@ -103,15 +103,14 @@ private fun App() {
         if (withContext(Dispatchers.IO) { updater.check() } != null) update = Update.Ready
     }
     fun startUpdate() {
+        UpdateEvents.failed.value = false
         update = Update.Downloading(0)
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { updater.download { p -> update = Update.Downloading(p) } }
-            if (ok) {
-                update = Update.Ready
-                runCatching { updater.install() }.onFailure { update = Update.Failed }
-            } else update = Update.Failed
+            val ok = withContext(Dispatchers.IO) { updater.downloadAndInstall { p -> update = Update.Downloading(p) } }
+            update = if (ok) Update.Ready else Update.Failed
         }
     }
+    if (UpdateEvents.failed.value && update == Update.Ready) update = Update.Failed
 
     Box(Modifier.fillMaxSize().background(Cream).safeDrawingPadding()) {
         when (screen) {
@@ -191,7 +190,7 @@ private fun HomeScreen(
                 Text(
                     when (update) {
                         is Update.Downloading -> "Downloading the new version… ${update.percent}%"
-                        Update.Failed -> "The new version did not download. Check the internet."
+                        Update.Failed -> "The new version could not be installed. Check the internet and try again."
                         else -> "A new version of Shadow Play is ready."
                     },
                     color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,

@@ -18,6 +18,15 @@ each player says it the same way (shadowing), the phone gives points, and a scor
   (25 Dec 2026). The app holds only the video id and the start and end time. The films' words are not copied
   into the app; YouTube's own subtitles show them on the video.
 
+## Updates
+
+- Every push to `main` that changes the app is tested, built, signed and published as the newest GitHub
+  release (`.github/workflows/release.yml`). The owner chose this over Play internal testing (25 Dec 2026)
+  so it works at once, with no store listing.
+- The app reads `version.txt` from the newest release when it opens. If it is newer, the home screen shows
+  "Update now"; the download goes into an Android install session and Android installs it.
+- The signing key is outside the repo (`~/keys/shadow-play/`), and CI reads it from GitHub secrets.
+
 ## Scoring
 
 - Movie scenes (no words in the app): the player practises along with the clip, then the clip plays with
@@ -27,6 +36,6 @@ each player says it the same way (shadowing), the phone gives points, and a scor
 
 ## Not done yet
 
-- Speech scoring has not been tried on a real phone (the emulator's recogniser fails).
+- Nothing has been tried on a real phone, including speech scoring and the in-app update.
 - Hearing your own recording next to the original.
 - The Ella look and fonts, anonymous events, device tests, Play listing.
