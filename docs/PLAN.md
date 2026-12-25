@@ -14,7 +14,7 @@ each player says it the same way (shadowing), the phone gives points, and a scor
 - **Android only for now**, plain Kotlin and Compose in one module. The rules (`Game.kt`, `Scoring.kt`,
   `Clips.kt`) have no Android in them, so they can move to a shared module later.
 - **The scenes are official clips of well-known films on YouTube** (Movieclips, Disney, Marvel and similar
-  channels), 293 scenes from 29 films and 10 series, 7 to 16 seconds each, 2 to 5 sentences. The owner asked for known films and longer lines
+  channels), 389 scenes from 29 films and 10 series, 7 to 16 seconds each, 2 to 5 sentences. The owner asked for known films and longer lines
   (25 Dec 2026). The app holds only the video id and the start and end time. The films' words are not copied
   into the app; YouTube's own subtitles show them on the video.
 
