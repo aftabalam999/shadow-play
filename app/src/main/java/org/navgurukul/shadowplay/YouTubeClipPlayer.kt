@@ -44,13 +44,22 @@ private fun playerPage(origin: String) = """
 <body><div id="p"></div>
 <script>
 var player=null, loadedId=null, beginAt=0, wantMuted=false, started=false, ready=false, pending=null, endAt=0, watching=false, waitTimer=null;
+// Subtitles are the script the player reads from, so they are switched on through the player
+// itself as well as by the start-up setting, which some phones ignore for auto-made subtitles.
+var ccAt=0;
+function forceCaptions(){
+  var now=Date.now(); if(now-ccAt<1200)return; ccAt=now;
+  try{player.loadModule('captions');}catch(x){}
+  try{player.setOption('captions','track',{languageCode:'en'});}catch(x){}
+  try{player.setOption('captions','fontSize',3);}catch(x){}
+}
 function fail(code){loadedId=null;watching=false;pending=null;clearTimeout(waitTimer);Host.error(code);}
 function onYouTubeIframeAPIReady(){
   player=new YT.Player('p',{width:'100%',height:'100%',
     playerVars:{playsinline:1,controls:0,rel:0,origin:'$origin',cc_load_policy:1,cc_lang_pref:'en',hl:'en',iv_load_policy:3},
     events:{onReady:function(){ready=true;clearTimeout(waitTimer);if(pending){var c=pending;pending=null;playClip(c[0],c[1],c[2],c[3]);}},
-            onApiChange:function(){try{player.setOption('captions','fontSize',2);}catch(x){}},
-            onStateChange:function(e){if(e.data===0&&watching){watching=false;Host.ended();}},
+            onApiChange:function(){forceCaptions();},
+            onStateChange:function(e){if(e.data===1)forceCaptions();if(e.data===0&&watching){watching=false;Host.ended();}},
             onError:function(e){fail(e.data);}}});
 }
 function playClip(id,start,end,muted){
@@ -75,7 +84,7 @@ function stopClip(){watching=false;pending=null;clearTimeout(waitTimer);if(ready
 setInterval(function(){
   if(watching&&ready&&player.getPlayerState()===1){
     var t=player.getCurrentTime();
-    if(!started&&t>=beginAt-0.05){started=true;if(!wantMuted)player.unMute();Host.started();}
+    if(!started&&t>=beginAt-0.05){started=true;ccAt=0;forceCaptions();if(!wantMuted)player.unMute();Host.started();}
     if(t>=endAt){watching=false;player.pauseVideo();Host.ended();}
   }
 },50);

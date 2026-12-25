@@ -1,1 +1,1 @@
-Updates now install more reliably: tap Update now on the home screen and Android does the rest.
+Subtitles now show on every scene, in larger letters, so you can read the words while you speak.
