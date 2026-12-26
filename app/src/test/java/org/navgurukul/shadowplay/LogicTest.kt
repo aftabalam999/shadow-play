@@ -115,4 +115,25 @@ class GameTest {
         val g = Game.start(listOf("A", "B"), listOf(clip(5), clip(2), clip(9)), 2) { it }
         assertEquals(listOf("2", "5"), g.clips.map { it.id })
     }
+
+    @Test fun scriptKeepsOnlyTheWordsOfTheScene() {
+        val typed = """{"events":[{"tStartMs":1000,"segs":[{"utf8":"Before."}]},
+            {"tStartMs":5000,"segs":[{"utf8":"Hello\nthere."}]},{"tStartMs":7000,"segs":[{"utf8":"[Music]"}]},
+            {"tStartMs":8000,"segs":[{"utf8":"How are you?"}]},{"tStartMs":12000,"segs":[{"utf8":"After."}]}]}"""
+        assertEquals("Hello there. How are you?", Script.between(typed, 5000, 12000))
+        val auto = """{"events":[{"tStartMs":4000,"segs":[{"utf8":"so"},{"utf8":" well","tOffsetMs":1200},{"utf8":" done","tOffsetMs":1600}]},
+            {"tStartMs":5700,"aAppend":1,"segs":[{"utf8":"\n"}]},{"tStartMs":6000,"segs":[{"utf8":"my"},{"utf8":" friend","tOffsetMs":500},{"utf8":" bye","tOffsetMs":3000}]}]}"""
+        assertEquals("well done my friend", Script.between(auto, 5000, 9000))
+        assertEquals("", Script.between("{}", 0, 9000))
+    }
+
+    @Test fun scriptPrefersTypedEnglishSubtitles() {
+        val answer = """{"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[
+            {"baseUrl":"https://y/t?lang=pt","languageCode":"pt"},
+            {"baseUrl":"https://y/t?lang=en&kind=asr&fmt=srv3","languageCode":"en","kind":"asr"},
+            {"baseUrl":"https://y/t?lang=en-GB","languageCode":"en-GB"}]}}}"""
+        assertEquals("https://y/t?lang=en-GB&fmt=json3", Script.trackUrl(answer))
+        assertEquals("https://y/t?lang=en&kind=asr&fmt=json3", Script.trackUrl(answer.replace("en-GB", "fr")))
+        assertEquals(null, Script.trackUrl("{}"))
+    }
 }

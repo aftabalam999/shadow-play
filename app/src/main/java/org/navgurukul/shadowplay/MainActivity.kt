@@ -304,6 +304,9 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
     var playError by remember(game.turns.size) { mutableStateOf(false) }
     // False during the short silent lead-in before the scene itself begins.
     var live by remember(game.turns.size) { mutableStateOf(false) }
+    // The words of a movie scene come from YouTube's subtitles while it is on screen; null while they load.
+    var script by remember(clip.id) { mutableStateOf<String?>(if (clip.text.isBlank()) null else "") }
+    LaunchedEffect(clip.id) { if (clip.text.isBlank()) script = Script.of(clip) }
 
     fun play() {
         playError = false
@@ -380,6 +383,13 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
                     } else {
                         Text(clip.text, color = Ink, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+                Spacer(Modifier.height(16.dp))
+            } else if (script != "") {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                    val words = script
+                    if (words == null) Text("Getting the words…", color = Soft, fontSize = 16.sp)
+                    else Text(words, color = Ink, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(16.dp))
             }

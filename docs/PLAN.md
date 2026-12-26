@@ -39,3 +39,13 @@ each player says it the same way (shadowing), the phone gives points, and a scor
 - Nothing has been tried on a real phone, including speech scoring and the in-app update.
 - Hearing your own recording next to the original.
 - The Ella look and fonts, anonymous events, device tests, Play listing.
+
+## Script under the video (26 Dec 2026)
+
+- The owner asked for the scene's words as text to read aloud, not only as subtitles on the picture.
+- The words are not stored in the app. While a scene is on screen, the phone asks YouTube for that video's English
+  subtitles (typed ones first, auto-made otherwise), keeps the part between the scene's start and end in memory,
+  and shows it in a box under the video. Nothing is saved on the phone.
+- This uses the address YouTube's own Android app uses, which is not a published API. If YouTube changes it, the box
+  stays hidden and the subtitles on the video still show. Movie scenes are still judged by the other players.
+
