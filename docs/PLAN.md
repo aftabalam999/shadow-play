@@ -49,3 +49,13 @@ each player says it the same way (shadowing), the phone gives points, and a scor
 - This uses the address YouTube's own Android app uses, which is not a published API. If YouTube changes it, the box
   stays hidden and the subtitles on the video still show. Movie scenes are still judged by the other players.
 
+## The phone gives the points (26 Dec 2026)
+
+- The owner asked that other players no longer rate a turn. The star rating is removed.
+- In the silent step the phone listens for the whole scene with its own speech recogniser (started again at every
+  pause, pieces joined) and compares what it heard with the scene's words, in order. Said words turn green, missed
+  words red, and the share of words said is the points out of 100.
+- When the phone cannot listen (no recogniser, microphone refused, or the scene's words did not load) the player can
+  try again or go on with no points for that turn. Nobody else rates.
+- The recogniser takes the sound channel, which pauses the video, so the silent scene is started again by the page.
+

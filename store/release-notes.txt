@@ -1,1 +1,1 @@
-Shadow Play now has its own icon on your phone.
+The phone now listens while you speak the scene and gives your points itself. Other players no longer rate you.

@@ -38,7 +38,4 @@ object Scoring {
         val hit = matched.count { it }
         return ShadowScore(Math.round(100f * hit / ref.size), shown.mapIndexed { n, w -> w to matched[n] })
     }
-
-    /** Stars from the other players (1 to 5) as a score out of 100. */
-    fun fromStars(stars: Int): Int = stars.coerceIn(1, 5) * 20
 }

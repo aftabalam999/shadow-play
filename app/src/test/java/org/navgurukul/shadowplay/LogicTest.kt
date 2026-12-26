@@ -26,11 +26,6 @@ class LogicTest {
         assertEquals(0, Scoring.score("Thank you.", "").percent)
     }
 
-    @Test fun starsBecomeAScore() {
-        assertEquals(20, Scoring.fromStars(1))
-        assertEquals(100, Scoring.fromStars(5))
-    }
-
     @Test fun csvKeepsCommasInsideQuotes() {
         val clips = ClipCsv.parse("id,video_id,start_ms,end_ms,text,film\n3,abcdefghijk,100,900,\"You, me\",Sintel\nbad,row\n")
         assertEquals(1, clips.size)

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -283,10 +284,12 @@ private fun HomeScreen(
 private sealed interface Phase {
     data object Watch : Phase
     data object Ready : Phase
-    data object Listening : Phase
-    /** The clip plays with no sound and the player speaks the lines over it. */
+    /** The clip plays with no sound, the player speaks the lines over it and the phone listens. */
     data object Acting : Phase
-    data class Stars(val why: String) : Phase
+    /** The scene is over and the phone is working out the points. */
+    data object Checking : Phase
+    /** The phone could not give points this time. */
+    data class NoPoints(val why: String) : Phase
     data class Result(val percent: Int, val score: ShadowScore?, val heard: String?) : Phase
 }
 
@@ -297,6 +300,7 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
     val player = remember { ClipPlayer() }
     val listener = remember { Listener(context.applicationContext) }
     DisposableEffect(Unit) { onDispose { listener.cancel() } }
+    val scope = rememberCoroutineScope()
 
     // A new turn starts from "watch the clip" again.
     var phase by remember(game.turns.size) { mutableStateOf<Phase>(Phase.Watch) }
@@ -315,7 +319,10 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
         player.play(clip.videoId, clip.startMs, clip.endMs)
     }
 
-    // Clips with no saved words (the movie scenes): the player speaks over the silent clip, then the others judge.
+    // The words the player has to say: typed with the clip, or read from YouTube's subtitles.
+    val words = clip.text.ifBlank { script.orEmpty() }
+
+    // The clip plays with no sound, the player speaks the lines and the phone listens and gives the points.
     fun act() {
         playError = false
         playing = true
@@ -324,27 +331,35 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
         player.play(clip.videoId, clip.startMs, clip.endMs, muted = true)
     }
 
-    fun listen() {
-        player.stop()
-        playing = false
-        phase = Phase.Listening
-        listener.listen { heard ->
+    // If the silent scene gets stuck, the turn still moves on to the points.
+    LaunchedEffect(phase) {
+        if (phase == Phase.Acting) {
+            delay(clip.endMs - clip.startMs + 15_000)
+            if (phase == Phase.Acting) { player.stop(); playing = false; phase = Phase.Checking }
+        }
+    }
+
+    fun check() {
+        listener.finish { heard ->
             phase = when {
-                heard == null -> Phase.Stars("The phone could not listen this time.")
-                else -> Scoring.score(clip.text, heard).let { Phase.Result(it.percent, it, heard) }
+                heard == null -> Phase.NoPoints("The phone could not listen this time.")
+                else -> Scoring.score(words, heard).let { Phase.Result(it.percent, it, heard) }
             }
         }
     }
 
+    // A player is often a moment behind the picture, so the phone listens a little longer.
+    LaunchedEffect(phase) { if (phase == Phase.Checking) { delay(1500); check() } }
+
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listen() else phase = Phase.Stars("The microphone is off, so the other players judge.")
+        if (granted) act() else phase = Phase.NoPoints("The microphone is off, so the phone cannot hear you. Allow the microphone for Shadow Play in the phone's settings.")
     }
 
-    fun speak() {
+    fun ready() {
         when {
-            clip.text.isBlank() -> { player.stop(); playing = false; phase = Phase.Stars("This clip has no words saved, so the other players judge.") }
-            !listener.available -> phase = Phase.Stars("This phone has no speech recognition, so the other players judge.")
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> listen()
+            words.isBlank() -> { player.stop(); playing = false; phase = Phase.NoPoints("The words of this scene did not load, so the phone cannot check it.") }
+            !listener.available -> { player.stop(); playing = false; phase = Phase.NoPoints("This phone has no speech recognition, so it cannot give points.") }
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> act()
             else -> askMic.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -360,36 +375,32 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
 
         YouTubeClipPlayer(
             player = player,
-            onStarted = { live = true },
+            onStarted = { live = true; if (phase == Phase.Acting) listener.start() },
             onEnded = {
                 playing = false
                 if (phase == Phase.Watch) phase = Phase.Ready
-                if (phase == Phase.Acting) phase = Phase.Stars("")
+                // A player is often a moment behind the picture, so the phone listens a little longer.
+                if (phase == Phase.Acting) phase = Phase.Checking
             },
-            onError = { playing = false; playError = true; if (phase == Phase.Acting) phase = Phase.Ready },
+            onError = { playing = false; playError = true; if (phase == Phase.Acting) { listener.cancel(); phase = Phase.Ready } },
         )
 
         Column(Modifier.padding(20.dp)) {
-            if (clip.text.isNotBlank()) {
+            if (words.isNotBlank() || script == null) {
                 val result = phase as? Phase.Result
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                    if (result?.score != null) {
+                    if (words.isBlank()) {
+                        Text("Getting the words…", color = Soft, fontSize = 16.sp)
+                    } else if (result?.score != null) {
                         Text(buildAnnotatedString {
                             result.score.words.forEach { (word, said) ->
                                 withStyle(SpanStyle(color = if (said) Green else Missed, fontWeight = FontWeight.Bold)) { append(word) }
                                 append(" ")
                             }
-                        }, fontSize = 22.sp, lineHeight = 30.sp)
+                        }, fontSize = 20.sp, lineHeight = 28.sp)
                     } else {
-                        Text(clip.text, color = Ink, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(words, color = Ink, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
                     }
-                }
-                Spacer(Modifier.height(16.dp))
-            } else if (script != "") {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                    val words = script
-                    if (words == null) Text("Getting the words…", color = Soft, fontSize = 16.sp)
-                    else Text(words, color = Ink, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -406,62 +417,35 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
                         Spacer(Modifier.height(12.dp))
                         SecondButton("Skip this clip") { onSkipClip() }
                     } else if (p == Phase.Watch) {
-                        Text(if (clip.text.isBlank()) "Watch the scene and listen to how the lines are said." else "Watch the clip and listen to how the line is said.", color = Soft, fontSize = 16.sp)
+                        Text("Watch the scene and listen to how the lines are said.", color = Soft, fontSize = 16.sp)
                         Spacer(Modifier.height(12.dp))
                         MainButton(if (!playing) "Play the clip" else if (live) "Playing…" else "Get ready…", enabled = !playing) { play() }
-                    } else if (clip.text.isBlank()) {
+                    } else {
                         Text(
                             "Play it as many times as you need and say the lines along with it. " +
-                                "When you are ready, the clip plays with no sound and you are the voice.",
+                                "When you are ready, the clip plays with no sound, you are the voice, and the phone listens and gives your points.",
                             color = Soft, fontSize = 16.sp,
                         )
                         Spacer(Modifier.height(12.dp))
-                        MainButton("I'm ready: play it silent", enabled = !playing) { act() }
-                        Spacer(Modifier.height(12.dp))
-                        SecondButton(if (playing) "Playing…" else "Play the clip again", enabled = !playing) { play() }
-                    } else {
-                        Text("Now say the line the same way: same speed, same feeling.", color = Soft, fontSize = 16.sp)
-                        Spacer(Modifier.height(12.dp))
-                        MainButton("Speak now") { speak() }
+                        MainButton("I'm ready: play it silent", enabled = !playing) { ready() }
                         Spacer(Modifier.height(12.dp))
                         SecondButton(if (playing) "Playing…" else "Play the clip again", enabled = !playing) { play() }
                     }
                 }
                 Phase.Acting -> {
-                    Text(if (live) "Speak now. You are the voice of this scene." else "Get ready…", color = if (live) Orange else Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (live) "Speak now. The phone is listening." else "Get ready…", color = if (live) Orange else Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
-                    Text("Follow the subtitles on the video and match the speed.", color = Soft, fontSize = 16.sp)
+                    Text("Read the words out loud and clear, at the speed of the scene.", color = Soft, fontSize = 16.sp)
                 }
-                Phase.Listening -> {
-                    Text("Listening… say the line now.", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Phase.Checking -> {
+                    Text("Checking what you said…", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
-                is Phase.Stars -> {
-                    if (p.why.isNotEmpty()) {
-                        Text(p.why, color = Soft, fontSize = 16.sp)
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    Text(
-                        when {
-                            p.why.isNotEmpty() -> "${game.player} says the line out loud. Other players, how close was it?"
-                            game.players.size == 1 -> "How close were you to the scene?"
-                            else -> "Other players, how close was ${game.player} to the scene?"
-                        },
-                        color = Ink, fontSize = 16.sp,
-                    )
+                is Phase.NoPoints -> {
+                    Text(p.why, color = Missed, fontSize = 16.sp)
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (1..5).forEach { n -> RoundButton("$n") { phase = Phase.Result(Scoring.fromStars(n), null, null) } }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("1 is far from the clip, 5 is just like it.", color = Soft, fontSize = 14.sp)
-                    if (clip.text.isBlank()) {
-                        Spacer(Modifier.height(16.dp))
-                        SecondButton("Act it again") { act() }
-                    }
-                    if (clip.text.isNotBlank() && listener.available) {
-                        Spacer(Modifier.height(16.dp))
-                        SecondButton("Let the phone listen again") { speak() }
-                    }
+                    MainButton("Try again") { phase = Phase.Ready }
+                    Spacer(Modifier.height(12.dp))
+                    SecondButton("Go on with no points for this turn") { phase = Phase.Result(0, null, null) }
                 }
                 is Phase.Result -> {
                     Text("${p.percent} points", color = Ink, fontSize = 36.sp, fontWeight = FontWeight.Bold)
@@ -479,6 +463,10 @@ private fun PlayScreen(game: Game, onTurn: (Int) -> Unit, onSkipClip: () -> Unit
                         else -> "Pass the phone to ${after.player}"
                     }
                     MainButton(label) { onTurn(p.percent) }
+                    if (p.score != null) {
+                        Spacer(Modifier.height(12.dp))
+                        SecondButton("Say it again for a better score") { phase = Phase.Ready }
+                    }
                 }
             }
         }

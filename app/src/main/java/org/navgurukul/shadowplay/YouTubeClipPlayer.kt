@@ -81,7 +81,11 @@ function playClip(id,start,end,muted){
   else{loadedId=id;player.loadVideoById({videoId:id,startSeconds:start});}
 }
 function stopClip(){watching=false;pending=null;clearTimeout(waitTimer);if(ready)player.pauseVideo();}
+var resumeAt=0;
 setInterval(function(){
+  // When the phone starts listening to the player it takes the sound channel and the video gets
+  // paused. The silent scene has no sound to give up, so it is started again.
+  if(watching&&ready&&wantMuted&&player.getPlayerState()===2&&Date.now()-resumeAt>400){resumeAt=Date.now();player.playVideo();}
   if(watching&&ready&&player.getPlayerState()===1){
     var t=player.getCurrentTime();
     if(!started&&t>=beginAt-0.05){started=true;ccAt=0;forceCaptions();if(!wantMuted)player.unMute();Host.started();}
